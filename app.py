@@ -142,8 +142,8 @@ annual_infl=wbdata.get("Inflation (annual)",pd.DataFrame())
 reserves=wbdata.get("Foreign reserves (US$)",pd.DataFrame())
 ca=wbdata.get("Current account (% GDP)",pd.DataFrame())
 debt=wbdata.get("Government debt (% GDP)",pd.DataFrame())
-def tile(label,value,sub):
-    st.markdown(f'<div class="metricbox"><div class="metric-label">{label}</div><div class="metric-value">{value}</div><div class="metric-sub">{sub}</div></div>',unsafe_allow_html=True)
+def tile(col,label,value,sub):
+    col.markdown(f'<div class="metricbox"><div class="metric-label">{label}</div><div class="metric-value">{value}</div><div class="metric-sub">{sub}</div></div>',unsafe_allow_html=True)
 st.markdown('<div class="sectiontitle">Market and policy snapshot</div><div class="subtitle">A compact overview, with clear date labels and unclipped tiles.</div>',unsafe_allow_html=True)
 cols=st.columns(3)
 tile_values=[
