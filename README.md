@@ -1,24 +1,10 @@
-# India Macro Monitor
+# India Macro Intelligence
 
-A simple Streamlit dashboard for institutional-investor monitoring of six India macro indicators.
-
-## Indicators
-1. Real GDP growth (annual, World Bank)
-2. CPI inflation (annual, World Bank)
-3. USD/INR (daily, FRED / Federal Reserve H.10)
-4. Foreign-exchange reserves incl. gold (annual, World Bank)
-5. Current-account balance (% GDP, annual, World Bank)
-6. Central-government debt (% GDP, annual, World Bank)
-
-Each series loads independently. A source failure in one indicator will not stop the rest of the dashboard.
-
-## Run locally
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
+Streamlit dashboard with six macro indicators, charts, download buttons and rule-based investor interpretation.
 
 ## Deploy
-Upload `app.py`, `requirements.txt`, and `README.md` to a GitHub repository and deploy `app.py` using Streamlit Community Cloud.
+1. Upload `app.py`, `requirements.txt` to a GitHub repository.
+2. In Streamlit Community Cloud, deploy `app.py` from the repository.
 
-Data refreshes hourly, or manually using the Refresh data button. Source data publication lags apply. The dashboard does not fabricate missing observations.
+## Frequencies and sources
+GDP and government debt: annual World Bank indicators. FX: daily FRED. CPI, reserves and current-account series attempt higher-frequency feeds and fall back to annual World Bank data where configured. The app labels the frequency and the latest observation date. Data feeds are not live-tested in this package; cross-check latest releases with RBI/MoSPI.
