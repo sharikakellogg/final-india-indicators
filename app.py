@@ -33,7 +33,7 @@ INDICATORS = {
  "USD/INR": ("PA.NUS.FCRF", "Official exchange rate (INR per USD)", "Currency & External Resilience", "INR/USD"),
  "FX reserves": ("FI.RES.TOTL.CD", "Total reserves including gold (US$)", "Currency & External Resilience", "US$"),
  "Current account": ("BN.CAB.XOKA.CD", "Current account balance (US$)", "Currency & External Resilience", "US$"),
- "Investment": ("NE.GDI.TOTL.ZS", "Gross capital formation (% of GDP)", "Growth & Prices", "% GDP"),
+ "Investment": ("NE.GDI.TOTL.ZS", "Gross capital formation (% of GDP)", "Investment & Demand", "% GDP"),
 }
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -84,7 +84,7 @@ st.markdown("""
 <div class="hero">
 <div class="eyebrow">INDIA · COUNTRY MONITOR</div>
 <h1>India Macro Intelligence</h1>
-<p>Growth, prices, currency, external resilience and fiscal position.</p>
+<p>Growth, prices, currency, external resilience and investment momentum.</p>
 </div>
 """,unsafe_allow_html=True)
 
@@ -117,8 +117,8 @@ for i,(name,(code,desc,section,unit)) in enumerate(INDICATORS.items()):
     if i%3==2: cols=st.columns(3)
 
 st.markdown('<div class="section">Macro analysis</div>',unsafe_allow_html=True)
-tabs=st.tabs(["Growth & Prices","Currency & External Resilience","Fiscal Position"])
-tab_names=["Growth & Prices","Currency & External Resilience","Fiscal Position"]
+tabs=st.tabs(["Growth & Prices","Currency & External Resilience","Investment & Demand"])
+tab_names=["Growth & Prices","Currency & External Resilience","Investment & Demand"]
 for tab,section in zip(tabs,tab_names):
     with tab:
         selected=[n for n,v in INDICATORS.items() if v[2]==section and n in datasets]
@@ -152,13 +152,42 @@ for tab,section in zip(tabs,tab_names):
                 latest=df.iloc[-1]
                 latest_obs=str(latest.Date.date()) if is_fx else str(int(latest.Year))
                 st.markdown(f"**Latest in selected range:** {fmt(name,latest.Value)} ({latest_obs})")
-                st.markdown(f"**Data interpretation:** The series shows the historical trajectory of {name.lower()}. Assess the latest reading against its own history, changes in direction, and the broader macro context; this indicator alone is not a complete assessment.")
-                st.markdown(f"**Investor implications:** Monitor this series alongside growth, inflation, external financing conditions and policy responses when evaluating India's macro risk and opportunity profile.")
-                st.markdown("**Watchpoints:** Subsequent data releases, revisions, policy actions and whether the trend persists.")
+                # Chart-specific expert commentary using the latest and preceding observations.
+                vals=datasets[name]["Value"].dropna()
+                latest_val=float(vals.iloc[-1]); prior_val=float(vals.iloc[-2]) if len(vals)>1 else latest_val
+                change=latest_val-prior_val
+                if name=="GDP growth":
+                    commentary="GDP growth is a broad gauge of real economic expansion. A sustained acceleration usually signals stronger demand, earnings potential and capacity utilisation; slowing growth can foreshadow weaker revenue momentum, though sector outcomes may diverge."
+                    implication="For investors, growth sets the broad earnings backdrop but composition matters: private consumption, investment, exports and government spending can have different sector effects."
+                    watch="Watch quarterly growth composition, base effects, revisions, high-frequency activity and whether growth translates into corporate earnings."
+                elif name=="Inflation":
+                    commentary="Inflation captures the pace at which the consumer price level is rising. Lower or easing inflation can support real household purchasing power and give monetary policy more room; renewed inflation pressure can constrain policy and compress real returns."
+                    implication="Inflation trends matter for consumer demand, input costs, interest rates, bond yields and equity valuation multiples. The headline series may conceal food/fuel volatility and core-price pressures."
+                    watch="Watch food-price shocks, core inflation, monsoon conditions, oil prices, inflation expectations and RBI policy signals."
+                elif name=="USD/INR":
+                    commentary="USD/INR is the rupee price of one US dollar. A rising rate indicates rupee depreciation; a falling rate indicates appreciation. The exchange rate reflects relative inflation, capital flows, trade conditions, dollar strength and policy intervention."
+                    implication="Currency direction affects imported inflation, energy costs, foreign-investor returns translated into dollars, exporters and companies with foreign-currency liabilities."
+                    watch="Watch dollar strength, oil prices, portfolio flows, trade deficit, reserve activity and volatility—not only the level of the exchange rate."
+                elif name=="FX reserves":
+                    commentary="Foreign-exchange reserves provide a liquidity buffer against external shocks and can support confidence and orderly market functioning. The absolute level should be assessed alongside imports, short-term external debt and intervention needs."
+                    implication="Reserve adequacy can influence perceptions of external vulnerability and the central bank's capacity to smooth disorderly currency movements; reserves are a buffer, not a guarantee of a fixed exchange rate."
+                    watch="Watch reserve changes in context of valuation effects, import cover, short-term debt and currency-market intervention."
+                elif name=="Current account":
+                    commentary="The current account summarises net flows from goods, services, income and transfers with the rest of the world. A deficit means domestic spending exceeds current external receipts; its sustainability depends on financing quality and the economy's growth and export capacity."
+                    implication="A manageable deficit funded by stable capital flows is different from one financed by volatile short-term flows. Current-account trends can influence currency sensitivity and external financing risk."
+                    watch="Watch oil and gold imports, services exports, remittances, trade balance and whether financing comes from durable investment or more volatile flows."
+                else:
+                    commentary="Gross capital formation measures investment in produced assets and inventories as a share of GDP. A high or rising share can indicate capacity expansion and future productivity potential, but the quality, efficiency and financing of investment matter as much as the headline ratio."
+                    implication="Investment momentum can support medium-term growth, construction, capital goods, infrastructure and employment. It is particularly useful for assessing whether growth is accompanied by capacity-building."
+                    watch="Watch the public/private split, investment execution, credit conditions, capacity utilisation, project completion and whether investment translates into productivity and demand."
+                trend_text=(f"The latest observation is {latest_val:,.3f}, compared with {prior_val:,.3f} in the previous observation ({change:+,.3f}).")
+                st.markdown(f"**Economic context:** {commentary} {trend_text}")
+                st.markdown(f"**Investor implications:** {implication}")
+                st.markdown(f"**Watchpoints:** {watch}")
                 st.caption(f"Source: {"Frankfurter" if name=="USD/INR" else "World Bank"} · Indicator code: {code} · Frequency: {"daily (USD/INR; capped at 26 Nov 2026)" if name=="USD/INR" else "annual"} · Latest observation: {datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())}")
 
 st.markdown('<div class="section">Data & methodology</div>',unsafe_allow_html=True)
-st.markdown("""<div class="note">Annual macro indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Snapshot changes for annual indicators are compared with the preceding annual observation; USD/INR is compared with the previous available daily observation. Changes in percentage indicators are shown in percentage points. The dashboard labels observation years and does not imply annual series are monthly or quarterly. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
+st.markdown("""<div class="note">Annual macro indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Snapshot changes for annual indicators are compared with the preceding annual observation; USD/INR is compared with the previous available daily observation. Changes in percentage indicators are shown in percentage points. The dashboard labels observation years and does not imply annual series are monthly or quarterly. Gross capital formation is placed in its own Investment & Demand section following removal of government debt. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
 st.markdown("**Data sources**")
 for name,(code,desc,section,unit) in INDICATORS.items():
     url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")
