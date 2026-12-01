@@ -39,12 +39,25 @@ INDICATORS = {
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch_series(code):
     if code == "GGXWDG_NGDP":
-        # IMF Fiscal Monitor / DataMapper series: general government gross debt (% GDP)
-        url=f"https://www.imf.org/external/datamapper/api/v1/{code}/IND"
-        r=requests.get(url,timeout=25)
-        r.raise_for_status()
-        payload=r.json()
-        values=(payload.get("values",{}).get(code,{}).get("IND",{}) if isinstance(payload,dict) else {})
+        # IMF Fiscal Monitor: general-government gross debt (% of GDP).
+        # Try the current DataMapper v2 endpoint first, then v1 as a fallback.
+        payload = None
+        last_error = None
+        for api_version in ("v2", "v1"):
+            url=f"https://www.imf.org/external/datamapper/api/{api_version}/{code}/IND"
+            try:
+                r=requests.get(url,timeout=25,headers={"User-Agent":"IndiaMacroMonitor/1.0"})
+                r.raise_for_status()
+                payload=r.json()
+                if payload: break
+            except Exception as e:
+                last_error=e
+        if not payload:
+            raise ValueError(f"IMF Fiscal Monitor retrieval failed: {last_error}")
+        values = payload.get("values",{}).get(code,{}).get("IND",{}) if isinstance(payload,dict) else {}
+        if not values and isinstance(payload,dict):
+            # Some API responses nest country data differently.
+            values=payload.get(code,{}).get("IND",{}) or payload.get("IND",{})
         rows=[{"Year":int(y),"Value":v} for y,v in values.items() if v is not None]
         df=pd.DataFrame(rows)
         if df.empty: raise ValueError("IMF Fiscal Monitor returned no debt observations")
@@ -164,17 +177,17 @@ for tab,section in zip(tabs,tab_names):
                 st.caption(f"Source: {"IMF Fiscal Monitor" if name=="Government debt" else "Frankfurter" if name=="USD/INR" else "World Bank"} · Indicator code: {code} · Frequency: {"daily (USD/INR; capped at 26 Nov 2026)" if name=="USD/INR" else "annual"} · Latest observation: {datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())}")
 
 st.markdown('<div class="section">Data & methodology</div>',unsafe_allow_html=True)
-st.markdown("""<div class="note">Most indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Government debt uses the IMF Fiscal Monitor general-government gross-debt series. The dashboard labels observation years and does not imply that annual series provide monthly or quarterly readings. The dashboard does not imply that annual series provide monthly or quarterly readings. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
+st.markdown("""<div class="note">Most indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Government debt uses the IMF Fiscal Monitor general-government gross-debt series, including IMF estimates/forecasts where supplied. The dashboard labels observation years and does not imply that annual series provide monthly or quarterly readings. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
 st.markdown("**Data sources**")
 for name,(code,desc,section,unit) in INDICATORS.items():
-    url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else "https://www.imf.org/external/datamapper/api/v1/GGXWDG_NGDP/IND" if name=="Government debt" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")
-    source_code=("Frankfurter daily series" if name=="USD/INR" else "IMF Fiscal Monitor: GGXWDG_NGDP" if name=="Government debt" else code)
+    url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else "https://www.imf.org/external/datamapper/api/v2/GGXWDG_NGDP/IND" if name=="Government debt" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")
+    source_code=("Frankfurter daily series" if name=="USD/INR" else "IMF Fiscal Monitor (DataMapper API v2): GGXWDG_NGDP" if name=="Government debt" else code)
     st.markdown(f"- **{name}:** [{desc}]({url}) · `{source_code}`")
 st.caption(f"Retrieved / rendered: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
 
 combined=None
 for name,df in datasets.items():
-    series=df[["Year","Value"]].rename(columns={"Value":name})
+    series=(df.groupby("Year",as_index=False)["Value"].mean() if name=="USD/INR" else df[["Year","Value"]]).rename(columns={"Value":name})
     combined=series if combined is None else combined.merge(series,on="Year",how="outer")
 if combined is not None:
     combined=combined.sort_values("Year")
