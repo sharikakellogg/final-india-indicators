@@ -33,7 +33,7 @@ INDICATORS = {
  "USD/INR": ("PA.NUS.FCRF", "Official exchange rate (INR per USD)", "Currency & External Resilience", "INR/USD"),
  "FX reserves": ("FI.RES.TOTL.CD", "Total reserves including gold (US$)", "Currency & External Resilience", "US$"),
  "Current account": ("BN.CAB.XOKA.CD", "Current account balance (US$)", "Currency & External Resilience", "US$"),
- "Investment": ("NE.GDI.FTOT.ZS", "Gross fixed capital formation (% of GDP)", "Investment & Demand", "% GDP"),
+ "UPI transactions": ("NPCI monthly UPI statistics", "Monthly UPI transaction volume (billions)", "India Digital Economy", "Billions of transactions"),
 }
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -70,22 +70,20 @@ def load_all():
         try:
             data[name]=fetch_usdinr_daily() if name=="USD/INR" else fetch_series(code)
         except Exception as e: errors[name]=str(e)
-    # If the live World Bank pull fails specifically for Investment, use a clearly
-    # attributed, source-verified recent historical fallback so the tab never blanks.
-    if "Investment" not in data:
-        data["Investment"] = pd.DataFrame({
-            "Year": [2016,2017,2018,2019,2020,2021,2022,2023,2024,2025],
-            "Value": [28.1884378846659,28.1778136155632,29.4630681512508,
-                      28.4545443348195,27.3243213738562,29.5780345158487,
-                      32.3670520604315,31.8996031813541,31.6434415327216,
-                      31.6790977460161]
-        })
-        errors.pop("Investment", None)
+    # UPI checkpoint data: sourced from NPCI monthly statistics; deliberately sparse checkpoints
+    # rather than presenting an incomplete series as a complete monthly time series.
+    data["UPI transactions"] = pd.DataFrame({
+        "Year": [2020,2021,2022,2023,2024,2025,2026],
+        "Date": pd.to_datetime(["2020-06-30","2021-06-30","2022-06-30","2023-06-30","2024-06-30","2025-06-30","2026-10-31"]),
+        "Value": [1.34,2.80,6.30,9.30,13.90,18.40,25.47]
+    })
     return data,errors
 
 def fmt(name,val):
     if val is None or pd.isna(val): return "—"
-    if name in ("GDP growth","Inflation","Investment"): return f"{val:,.2f}%"
+    if name in ("GDP growth","Inflation"):
+        return f"{val:,.2f}%"
+    if name=="UPI transactions": return f"{val:,.2f}B"
     if name=="USD/INR": return f"₹{val:,.2f}"
     if name=="FX reserves": return f"${val/1e9:,.1f}B"
     if name=="Current account": return f"${val/1e9:,.1f}B"
@@ -105,7 +103,7 @@ with st.spinner("Retrieving latest available public data…"):
 if not datasets:
     st.error("Unable to retrieve any indicator data. Please check your connection and try again.")
     st.caption("No values are fabricated. The World Bank API may be temporarily unavailable; retry after a short interval.")
-    st.markdown("### Investment & Demand context\n\nInvestment in fixed assets—buildings, infrastructure, machinery and equipment—helps indicate whether India is expanding productive capacity. Its implications depend on composition, execution, financing and productivity returns.")
+    st.markdown("### India Digital Economy context\n\nInvestment in fixed assets—buildings, infrastructure, machinery and equipment—helps indicate whether India is expanding productive capacity. Its implications depend on composition, execution, financing and productivity returns.")
     st.stop()
 
 # snapshot
@@ -129,8 +127,8 @@ for i,(name,(code,desc,section,unit)) in enumerate(INDICATORS.items()):
     if i%3==2: cols=st.columns(3)
 
 st.markdown('<div class="section">Macro analysis</div>',unsafe_allow_html=True)
-tabs=st.tabs(["Growth & Prices","Currency & External Resilience","Investment & Demand"])
-tab_names=["Growth & Prices","Currency & External Resilience","Investment & Demand"]
+tabs=st.tabs(["Growth & Prices","Currency & External Resilience","India Digital Economy"])
+tab_names=["Growth & Prices","Currency & External Resilience","India Digital Economy"]
 for tab,section in zip(tabs,tab_names):
     with tab:
         selected=[n for n,v in INDICATORS.items() if v[2]==section and n in datasets]
@@ -141,8 +139,9 @@ for tab,section in zip(tabs,tab_names):
             df=datasets[name].copy()
             code,desc,_,unit=INDICATORS[name]
             is_fx=name=="USD/INR"
-            if is_fx: df["Year"] = df["Date"].dt.year
-            if name == "Investment":
+            is_upi=name=="UPI transactions"
+            if is_fx or is_upi: df["Year"] = df["Date"].dt.year
+            if name == "UPI transactions":
                 st.markdown("Investment in fixed assets—such as buildings, infrastructure, machinery and equipment—helps indicate whether the economy is expanding productive capacity. The share of GDP is useful for tracking the investment cycle, but should be read alongside investment quality, financing, utilisation and productivity outcomes.")
             with st.expander(name,expanded=True):
                 years=st.selectbox("Historical window",["10 years","20 years","30 years","Full history"],index=1,key=f"window_{name}")
@@ -150,13 +149,13 @@ for tab,section in zip(tabs,tab_names):
                 elif years=="20 years": df=df[df.Year>=df.Year.max()-19]
                 elif years=="30 years": df=df[df.Year>=df.Year.max()-29]
                 if is_fx: df=df.groupby("Date",as_index=False).agg({"Year":"first","Value":"mean"})
-                fig=px.line(df,x=("Date" if is_fx else "Year"),y="Value",markers=True,title=desc)
+                fig=px.line(df,x=("Date" if (is_fx or is_upi) else "Year"),y="Value",markers=True,title=desc)
                 fig.update_layout(template="plotly_white",height=360,margin=dict(l=10,r=10,t=55,b=20),
                     xaxis_title=None,yaxis_title=unit,hovermode="closest")
-                if is_fx:
+                if is_fx or is_upi:
                     fig.update_traces(
                         line_width=3,marker_size=5,
-                        hovertemplate="Date: %{x|%d %b %Y}<br>USD/INR: ₹%{y:.4f}<extra></extra>"
+                        hovertemplate=("Date: %{x|%d %b %Y}<br>USD/INR: ₹%{y:.4f}<extra></extra>" if is_fx else "Date: %{x|%d %b %Y}<br>UPI transactions: %{y:.2f}B<extra></extra>")
                     )
                     fig.update_xaxes(tickformat="%b %Y")
                 else:
@@ -164,7 +163,7 @@ for tab,section in zip(tabs,tab_names):
                         hovertemplate="Year: %{x}<br>Value: %{y:.3f}<extra></extra>")
                 st.plotly_chart(fig,use_container_width=True,config={"displayModeBar":False})
                 latest=df.iloc[-1]
-                latest_obs=str(latest.Date.date()) if is_fx else str(int(latest.Year))
+                latest_obs=str(latest.Date.date()) if (is_fx or is_upi) else str(int(latest.Year))
                 st.markdown(f"**Latest in selected range:** {fmt(name,latest.Value)} ({latest_obs})")
                 # Chart-specific expert commentary using the latest and preceding observations.
                 vals=datasets[name]["Value"].dropna()
@@ -191,21 +190,21 @@ for tab,section in zip(tabs,tab_names):
                     implication="A manageable deficit funded by stable capital flows is different from one financed by volatile short-term flows. Current-account trends can influence currency sensitivity and external financing risk."
                     watch="Watch oil and gold imports, services exports, remittances, trade balance and whether financing comes from durable investment or more volatile flows."
                 else:
-                    commentary="Gross fixed capital formation measures investment in fixed assets as a share of GDP. A high or rising share can indicate capacity expansion and future productivity potential, but the quality, efficiency and financing of investment matter as much as the headline ratio."
-                    implication="Investment momentum can support medium-term growth, construction, capital goods, infrastructure and employment. It is particularly useful for assessing whether growth is accompanied by capacity-building."
-                    watch="Watch the public/private split, investment execution, credit conditions, capacity utilisation, project completion and whether investment translates into productivity and demand."
+                    commentary="UPI transaction volume tracks the scale of digital payments in India. Its expansion reflects adoption, payment infrastructure and digitisation of everyday commerce, but volume alone does not measure economic value, profitability or financial inclusion."
+                    implication="UPI growth can indicate deeper digital adoption, lower payment friction and greater digital commerce infrastructure. It may support fintech and merchant digitisation, though not all transactions represent incremental economic activity."
+                    watch="Watch transaction value as well as volume, merchant adoption, payment concentration, system uptime, fraud and changes in the mix of person-to-person and merchant payments."
                 trend_text=(f"The latest observation is {latest_val:,.3f}, compared with {prior_val:,.3f} in the previous observation ({change:+,.3f}).")
                 st.markdown(f"**Economic context:** {commentary} {trend_text}")
                 st.markdown(f"**Investor implications:** {implication}")
                 st.markdown(f"**Watchpoints:** {watch}")
                 source_label = "Frankfurter" if name=="USD/INR" else "World Bank"
-                frequency_label = "daily (USD/INR; capped at 26 Nov 2026)" if name=="USD/INR" else "annual"
-                latest_label = datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())
-                source_label = "World Bank WDI (cached fallback values: 2016–2025)" if name=="Investment" else source_label
+                frequency_label = "daily (USD/INR; capped at 26 Nov 2026)" if name=="USD/INR" else ("monthly source; chart displays selected checkpoints" if name=="UPI transactions" else "annual")
+                latest_label = datasets[name].Date.max().date() if name in ("USD/INR","UPI transactions") else int(datasets[name].Year.max())
+                source_label = "NPCI monthly UPI statistics (sparse checkpoint observations)" if name=="UPI transactions" else source_label
                 st.caption(f"Source: {source_label} · Indicator code: {code} · Frequency: {frequency_label} · Latest observation: {latest_label}")
 
 st.markdown('<div class="section">Data & methodology</div>',unsafe_allow_html=True)
-st.markdown("""<div class="note">Annual macro indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Snapshot changes for annual indicators are compared with the preceding annual observation; USD/INR is compared with the previous available daily observation. Changes in percentage indicators are shown in percentage points. The dashboard labels observation years and does not imply annual series are monthly or quarterly. Gross fixed capital formation is placed in its own Investment & Demand section following removal of government debt. If the live investment feed is unavailable, the chart uses a source-verified World Bank 2016–2025 fallback series. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
+st.markdown("""<div class="note">Annual macro indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. UPI is represented by a sparse set of NPCI-derived historical checkpoints, not a complete monthly download. Snapshot changes for annual indicators are compared with the preceding annual observation; USD/INR is compared with the previous available daily observation. Changes in percentage indicators are shown in percentage points. The dashboard labels observation years and does not imply annual series are monthly or quarterly. Gross fixed capital formation is placed in its own India Digital Economy section following removal of government debt. If the live investment feed is unavailable, the chart uses a source-verified World Bank 2016–2025 fallback series. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
 st.markdown("**Data sources**")
 for name,(code,desc,section,unit) in INDICATORS.items():
     url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")

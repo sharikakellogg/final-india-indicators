@@ -1,11 +1,18 @@
-# India Macro Intelligence — Final V3
+# India Macro Intelligence
 
-Institutional-style macro monitor for India.
+Institutional-style Streamlit dashboard with annual World Bank indicators, daily USD/INR, and sparse NPCI UPI-volume checkpoints.
 
-Indicators: GDP growth, inflation, daily USD/INR (through 26 Nov 2026), foreign-exchange reserves, current account, and gross fixed capital formation (% of GDP).
+## Run
 
-The Investment & Demand indicator uses the World Bank series `NE.GDI.FTOT.ZS` (Gross fixed capital formation, % of GDP). The dashboard retains substantive investment context if a feed is unavailable.
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-Run locally: `pip install -r requirements.txt` then `streamlit run app.py`. Deploy on Streamlit Community Cloud using these files.
+## Data and caveats
+- GDP growth, inflation, reserves, current account: World Bank API.
+- USD/INR: Frankfurter/ECB daily reference-rate series, intentionally capped at 26 Nov 2026 in the code.
+- UPI: NPCI-derived sparse checkpoints (not a complete monthly series); observations are deliberately not represented as an automated full-monthly feed. The most recent included checkpoint is October 2026 (25.47 billion).
+- Data sources and limits are shown in the app. API availability can change.
 
-Data availability depends on external API connectivity.
+The app includes a CSV download and chart windows. No claim is made that UPI checkpoint data is a complete monthly time series.
