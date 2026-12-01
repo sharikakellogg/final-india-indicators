@@ -33,35 +33,11 @@ INDICATORS = {
  "USD/INR": ("PA.NUS.FCRF", "Official exchange rate (INR per USD)", "Currency & External Resilience", "INR/USD"),
  "FX reserves": ("FI.RES.TOTL.CD", "Total reserves including gold (US$)", "Currency & External Resilience", "US$"),
  "Current account": ("BN.CAB.XOKA.CD", "Current account balance (US$)", "Currency & External Resilience", "US$"),
- "Government debt": ("GGXWDG_NGDP", "General government gross debt (% GDP)", "Fiscal Position", "% GDP"),
+ "Investment": ("NE.GDI.TOTL.ZS", "Gross capital formation (% of GDP)", "Growth & Prices", "% GDP"),
 }
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch_series(code):
-    if code == "GGXWDG_NGDP":
-        # IMF Fiscal Monitor: general-government gross debt (% of GDP).
-        # Try the current DataMapper v2 endpoint first, then v1 as a fallback.
-        payload = None
-        last_error = None
-        for api_version in ("v2", "v1"):
-            url=f"https://www.imf.org/external/datamapper/api/{api_version}/{code}/IND"
-            try:
-                r=requests.get(url,timeout=25,headers={"User-Agent":"IndiaMacroMonitor/1.0"})
-                r.raise_for_status()
-                payload=r.json()
-                if payload: break
-            except Exception as e:
-                last_error=e
-        if not payload:
-            raise ValueError(f"IMF Fiscal Monitor retrieval failed: {last_error}")
-        values = payload.get("values",{}).get(code,{}).get("IND",{}) if isinstance(payload,dict) else {}
-        if not values and isinstance(payload,dict):
-            # Some API responses nest country data differently.
-            values=payload.get(code,{}).get("IND",{}) or payload.get("IND",{})
-        rows=[{"Year":int(y),"Value":v} for y,v in values.items() if v is not None]
-        df=pd.DataFrame(rows)
-        if df.empty: raise ValueError("IMF Fiscal Monitor returned no debt observations")
-        return df.sort_values("Year")
     url=f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json&per_page=1000"
     r=requests.get(url,timeout=25)
     r.raise_for_status()
@@ -98,7 +74,7 @@ def load_all():
 
 def fmt(name,val):
     if val is None or pd.isna(val): return "—"
-    if name in ("GDP growth","Inflation","Government debt"): return f"{val:,.2f}%"
+    if name in ("GDP growth","Inflation","Investment"): return f"{val:,.2f}%"
     if name=="USD/INR": return f"₹{val:,.2f}"
     if name=="FX reserves": return f"${val/1e9:,.1f}B"
     if name=="Current account": return f"${val/1e9:,.1f}B"
@@ -127,7 +103,12 @@ for i,(name,(code,desc,section,unit)) in enumerate(INDICATORS.items()):
     if name not in datasets: continue
     df=datasets[name]
     latest=df.iloc[-1]; previous=df.iloc[-2] if len(df)>1 else None
-    delta=f"Change: {latest.Value-previous.Value:+,.2f}" if previous is not None else "No prior observation"
+    
+    if previous is not None:
+        delta_value=latest.Value-previous.Value
+        if name=="USD/INR": delta=f"Change vs previous available daily rate: {delta_value:+,.4f} INR/USD"
+        else: delta=f"Change vs previous annual observation: {delta_value:+,.2f} percentage points" if name in ("GDP growth","Inflation","Investment") else f"Change vs previous annual observation: {delta_value:+,.2f} (same unit)"
+    else: delta="No prior observation"
     obs_label=str(latest.Date.date()) if name=="USD/INR" else str(int(latest.Year))
     with cols[i%3]:
         st.markdown(f"""<div class="metric-card"><div class="metric-label">{name.upper()}</div>
@@ -174,14 +155,14 @@ for tab,section in zip(tabs,tab_names):
                 st.markdown(f"**Data interpretation:** The series shows the historical trajectory of {name.lower()}. Assess the latest reading against its own history, changes in direction, and the broader macro context; this indicator alone is not a complete assessment.")
                 st.markdown(f"**Investor implications:** Monitor this series alongside growth, inflation, external financing conditions and policy responses when evaluating India's macro risk and opportunity profile.")
                 st.markdown("**Watchpoints:** Subsequent data releases, revisions, policy actions and whether the trend persists.")
-                st.caption(f"Source: {"IMF Fiscal Monitor" if name=="Government debt" else "Frankfurter" if name=="USD/INR" else "World Bank"} · Indicator code: {code} · Frequency: {"daily (USD/INR; capped at 26 Nov 2026)" if name=="USD/INR" else "annual"} · Latest observation: {datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())}")
+                st.caption(f"Source: {"Frankfurter" if name=="USD/INR" else "World Bank"} · Indicator code: {code} · Frequency: {"daily (USD/INR; capped at 26 Nov 2026)" if name=="USD/INR" else "annual"} · Latest observation: {datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())}")
 
 st.markdown('<div class="section">Data & methodology</div>',unsafe_allow_html=True)
-st.markdown("""<div class="note">Most indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Government debt uses the IMF Fiscal Monitor general-government gross-debt series, including IMF estimates/forecasts where supplied. The dashboard labels observation years and does not imply that annual series provide monthly or quarterly readings. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
+st.markdown("""<div class="note">Annual macro indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Snapshot changes for annual indicators are compared with the preceding annual observation; USD/INR is compared with the previous available daily observation. Changes in percentage indicators are shown in percentage points. The dashboard labels observation years and does not imply annual series are monthly or quarterly. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
 st.markdown("**Data sources**")
 for name,(code,desc,section,unit) in INDICATORS.items():
-    url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else "https://www.imf.org/external/datamapper/api/v2/GGXWDG_NGDP/IND" if name=="Government debt" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")
-    source_code=("Frankfurter daily series" if name=="USD/INR" else "IMF Fiscal Monitor (DataMapper API v2): GGXWDG_NGDP" if name=="Government debt" else code)
+    url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")
+    source_code=("Frankfurter daily series" if name=="USD/INR" else code)
     st.markdown(f"- **{name}:** [{desc}]({url}) · `{source_code}`")
 st.caption(f"Retrieved / rendered: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
 

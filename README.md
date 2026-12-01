@@ -1,25 +1,20 @@
-# India Macro Intelligence — Final V3
+India Macro Intelligence — Final build
 
-Institutional-style India macro dashboard.
+Included indicators:
+- GDP growth
+- Inflation
+- Investment (gross capital formation as % GDP), replacing government debt
+- USD/INR daily, capped at 26 November 2026
+- FX reserves
+- Current account
 
-## Indicators
-- GDP growth — World Bank
-- Inflation — World Bank
-- USD/INR — daily series via Frankfurter, chart cutoff 26 November 2026
-- FX reserves — World Bank
-- Current account — World Bank
-- Government debt — IMF Fiscal Monitor DataMapper, general government gross debt (% GDP), current endpoint with legacy fallback
+Snapshot comparison labels explicitly define changes:
+- USD/INR: vs previous available daily observation
+- Annual series: vs previous annual observation
+- Percentage series: percentage-point difference
 
-## Features
-- Macro snapshot cards
-- Three analytical sections
-- Historical charts (10, 20, 30 years or full history)
-- Exact date on USD/INR hover
-- CSV download
-- Source links and retrieval timestamp
-- One-hour caching and error handling
+Install: pip install -r requirements.txt
+Run: streamlit run app.py
 
-## Run
-`pip install -r requirements.txt` then `streamlit run app.py`.
-
-The app retrieves data live when deployed. IMF values may include estimates or forecasts where the source dataset indicates them. All series are labeled with source and observation period.
+Data: World Bank annual indicators and Frankfurter daily USD/INR series.
+Live API and deployment were not tested in this environment.
