@@ -33,11 +33,22 @@ INDICATORS = {
  "USD/INR": ("PA.NUS.FCRF", "Official exchange rate (INR per USD)", "Currency & External Resilience", "INR/USD"),
  "FX reserves": ("FI.RES.TOTL.CD", "Total reserves including gold (US$)", "Currency & External Resilience", "US$"),
  "Current account": ("BN.CAB.XOKA.CD", "Current account balance (US$)", "Currency & External Resilience", "US$"),
- "Government debt": ("GC.DOD.TOTL.GD.ZS", "Central government debt (% GDP)", "Fiscal Position", "% GDP"),
+ "Government debt": ("GGXWDG_NGDP", "General government gross debt (% GDP)", "Fiscal Position", "% GDP"),
 }
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch_series(code):
+    if code == "GGXWDG_NGDP":
+        # IMF Fiscal Monitor / DataMapper series: general government gross debt (% GDP)
+        url=f"https://www.imf.org/external/datamapper/api/v1/{code}/IND"
+        r=requests.get(url,timeout=25)
+        r.raise_for_status()
+        payload=r.json()
+        values=(payload.get("values",{}).get(code,{}).get("IND",{}) if isinstance(payload,dict) else {})
+        rows=[{"Year":int(y),"Value":v} for y,v in values.items() if v is not None]
+        df=pd.DataFrame(rows)
+        if df.empty: raise ValueError("IMF Fiscal Monitor returned no debt observations")
+        return df.sort_values("Year")
     url=f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json&per_page=1000"
     r=requests.get(url,timeout=25)
     r.raise_for_status()
@@ -133,8 +144,16 @@ for tab,section in zip(tabs,tab_names):
                 if is_fx: df=df.groupby("Date",as_index=False).agg({"Year":"first","Value":"mean"})
                 fig=px.line(df,x=("Date" if is_fx else "Year"),y="Value",markers=True,title=desc)
                 fig.update_layout(template="plotly_white",height=360,margin=dict(l=10,r=10,t=55,b=20),
-                    xaxis_title=None,yaxis_title=unit,hovermode="x unified")
-                fig.update_traces(line_width=3,marker_size=5)
+                    xaxis_title=None,yaxis_title=unit,hovermode="closest")
+                if is_fx:
+                    fig.update_traces(
+                        line_width=3,marker_size=5,
+                        hovertemplate="Date: %{x|%d %b %Y}<br>USD/INR: ₹%{y:.4f}<extra></extra>"
+                    )
+                    fig.update_xaxes(tickformat="%b %Y")
+                else:
+                    fig.update_traces(line_width=3,marker_size=5,
+                        hovertemplate="Year: %{x}<br>Value: %{y:.3f}<extra></extra>")
                 st.plotly_chart(fig,use_container_width=True,config={"displayModeBar":False})
                 latest=df.iloc[-1]
                 latest_obs=str(latest.Date.date()) if is_fx else str(int(latest.Year))
@@ -142,14 +161,14 @@ for tab,section in zip(tabs,tab_names):
                 st.markdown(f"**Data interpretation:** The series shows the historical trajectory of {name.lower()}. Assess the latest reading against its own history, changes in direction, and the broader macro context; this indicator alone is not a complete assessment.")
                 st.markdown(f"**Investor implications:** Monitor this series alongside growth, inflation, external financing conditions and policy responses when evaluating India's macro risk and opportunity profile.")
                 st.markdown("**Watchpoints:** Subsequent data releases, revisions, policy actions and whether the trend persists.")
-                st.caption(f"Source: World Bank · Indicator code: {code} · Frequency: daily (USD/INR; capped at 26 Nov 2026) · Latest observation: {datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())}")
+                st.caption(f"Source: {"IMF Fiscal Monitor" if name=="Government debt" else "Frankfurter" if name=="USD/INR" else "World Bank"} · Indicator code: {code} · Frequency: {"daily (USD/INR; capped at 26 Nov 2026)" if name=="USD/INR" else "annual"} · Latest observation: {datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())}")
 
 st.markdown('<div class="section">Data & methodology</div>',unsafe_allow_html=True)
-st.markdown("""<div class="note">Data are retrieved from the World Bank API and cached for up to one hour. All six indicators in this build are World Bank annual series. The dashboard labels observation years explicitly; it does not imply that annual series provide monthly or quarterly readings. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
+st.markdown("""<div class="note">Most indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Government debt uses the IMF Fiscal Monitor general-government gross-debt series. The dashboard labels observation years and does not imply that annual series provide monthly or quarterly readings. The dashboard does not imply that annual series provide monthly or quarterly readings. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
 st.markdown("**Data sources**")
 for name,(code,desc,section,unit) in INDICATORS.items():
-    url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")
-    source_code=("Frankfurter daily series" if name=="USD/INR" else code)
+    url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else "https://www.imf.org/external/datamapper/api/v1/GGXWDG_NGDP/IND" if name=="Government debt" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")
+    source_code=("Frankfurter daily series" if name=="USD/INR" else "IMF Fiscal Monitor: GGXWDG_NGDP" if name=="Government debt" else code)
     st.markdown(f"- **{name}:** [{desc}]({url}) · `{source_code}`")
 st.caption(f"Retrieved / rendered: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
 
@@ -165,4 +184,4 @@ if combined is not None:
 if errors:
     with st.expander("Data retrieval issues"):
         for name,error in errors.items(): st.warning(f"{name}: {error}")
-st.caption("This dashboard is a monitoring tool. World Bank data availability, definitions and revisions may affect the latest observations.")
+st.caption("This dashboard is a monitoring tool. Data availability, definitions and revisions may affect the latest observations.")
