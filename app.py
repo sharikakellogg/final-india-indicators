@@ -27,13 +27,8 @@ def fred(series,start='1990-01-01'):
  r=requests.get(url,params={'id':series,'cosd':start},timeout=25);r.raise_for_status()
  d=pd.read_csv(pd.io.common.StringIO(r.text));d.columns=['date','value'];d.date=pd.to_datetime(d.date,errors='coerce');d.value=pd.to_numeric(d.value,errors='coerce');return d.dropna().sort_values('date')
 def get(series,func,*args):
- try:
-  result=func(*args)
-  if result is None:
-   return pd.DataFrame(), None
-  return result, None
- except Exception as e:
-  return pd.DataFrame(),str(e)
+ try:return func(*args)
+ except Exception as e:return pd.DataFrame(),str(e)
 # Frequencies: GDP quarterly; CPI monthly; USD/INR daily; reserves monthly if RBI feed available (annual WB fallback); CAD quarterly (annual WDI fallback); debt annual.
 datasets={};errors={}
 datasets['GDP growth']=get('gdp',wb,'NY.GDP.MKTP.KD.ZG')[0]
