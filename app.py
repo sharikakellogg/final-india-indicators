@@ -33,7 +33,7 @@ INDICATORS = {
  "USD/INR": ("PA.NUS.FCRF", "Official exchange rate (INR per USD)", "Currency & External Resilience", "INR/USD"),
  "FX reserves": ("FI.RES.TOTL.CD", "Total reserves including gold (US$)", "Currency & External Resilience", "US$"),
  "Current account": ("BN.CAB.XOKA.CD", "Current account balance (US$)", "Currency & External Resilience", "US$"),
- "Investment": ("NE.GDI.TOTL.ZS", "Gross capital formation (% of GDP)", "Investment & Demand", "% GDP"),
+ "Investment": ("NE.GDI.FTOT.ZS", "Gross fixed capital formation (% of GDP)", "Investment & Demand", "% GDP"),
 }
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -93,7 +93,8 @@ with st.spinner("Retrieving latest available public data…"):
 
 if not datasets:
     st.error("Unable to retrieve any indicator data. Please check your connection and try again.")
-    st.caption("No values are fabricated. Source: World Bank API.")
+    st.caption("No values are fabricated. The World Bank API may be temporarily unavailable; retry after a short interval.")
+    st.markdown("### Investment & Demand context\n\nInvestment in fixed assets—buildings, infrastructure, machinery and equipment—helps indicate whether India is expanding productive capacity. Its implications depend on composition, execution, financing and productivity returns.")
     st.stop()
 
 # snapshot
@@ -123,13 +124,17 @@ for tab,section in zip(tabs,tab_names):
     with tab:
         selected=[n for n,v in INDICATORS.items() if v[2]==section and n in datasets]
         if not selected:
-            st.info("No data available for this section.")
+            st.info("The indicator feed did not return data in this session. The section is retained with its economic context below.")
+            if section == "Investment & Demand":
+                st.markdown("**Why this matters:** Gross fixed capital formation captures investment in fixed assets such as infrastructure, machinery, buildings and equipment. It is a key lens on medium-term capacity creation, productivity potential and the investment cycle.\n\n**Investor implications:** Sustained investment can support capital-goods demand, construction, infrastructure, logistics and industrial capacity, while inefficient or debt-heavy investment may not translate into returns.\n\n**Watchpoints:** Track public/private investment composition, execution delays, financing conditions, capacity utilisation and project returns.")
             continue
         for name in selected:
             df=datasets[name].copy()
             code,desc,_,unit=INDICATORS[name]
             is_fx=name=="USD/INR"
             if is_fx: df["Year"] = df["Date"].dt.year
+            if name == "Investment":
+                st.markdown("Investment in fixed assets—such as buildings, infrastructure, machinery and equipment—helps indicate whether the economy is expanding productive capacity. The share of GDP is useful for tracking the investment cycle, but should be read alongside investment quality, financing, utilisation and productivity outcomes.")
             with st.expander(name,expanded=True):
                 years=st.selectbox("Historical window",["10 years","20 years","30 years","Full history"],index=1,key=f"window_{name}")
                 if years=="10 years": df=df[df.Year>=df.Year.max()-9]
@@ -177,7 +182,7 @@ for tab,section in zip(tabs,tab_names):
                     implication="A manageable deficit funded by stable capital flows is different from one financed by volatile short-term flows. Current-account trends can influence currency sensitivity and external financing risk."
                     watch="Watch oil and gold imports, services exports, remittances, trade balance and whether financing comes from durable investment or more volatile flows."
                 else:
-                    commentary="Gross capital formation measures investment in produced assets and inventories as a share of GDP. A high or rising share can indicate capacity expansion and future productivity potential, but the quality, efficiency and financing of investment matter as much as the headline ratio."
+                    commentary="Gross fixed capital formation measures investment in fixed assets as a share of GDP. A high or rising share can indicate capacity expansion and future productivity potential, but the quality, efficiency and financing of investment matter as much as the headline ratio."
                     implication="Investment momentum can support medium-term growth, construction, capital goods, infrastructure and employment. It is particularly useful for assessing whether growth is accompanied by capacity-building."
                     watch="Watch the public/private split, investment execution, credit conditions, capacity utilisation, project completion and whether investment translates into productivity and demand."
                 trend_text=(f"The latest observation is {latest_val:,.3f}, compared with {prior_val:,.3f} in the previous observation ({change:+,.3f}).")
@@ -187,7 +192,7 @@ for tab,section in zip(tabs,tab_names):
                 st.caption(f"Source: {"Frankfurter" if name=="USD/INR" else "World Bank"} · Indicator code: {code} · Frequency: {"daily (USD/INR; capped at 26 Nov 2026)" if name=="USD/INR" else "annual"} · Latest observation: {datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())}")
 
 st.markdown('<div class="section">Data & methodology</div>',unsafe_allow_html=True)
-st.markdown("""<div class="note">Annual macro indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Snapshot changes for annual indicators are compared with the preceding annual observation; USD/INR is compared with the previous available daily observation. Changes in percentage indicators are shown in percentage points. The dashboard labels observation years and does not imply annual series are monthly or quarterly. Gross capital formation is placed in its own Investment & Demand section following removal of government debt. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
+st.markdown("""<div class="note">Annual macro indicators are retrieved from the World Bank API and cached for up to one hour. USD/INR uses a daily exchange-rate series. Snapshot changes for annual indicators are compared with the preceding annual observation; USD/INR is compared with the previous available daily observation. Changes in percentage indicators are shown in percentage points. The dashboard labels observation years and does not imply annual series are monthly or quarterly. Gross fixed capital formation is placed in its own Investment & Demand section following removal of government debt. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
 st.markdown("**Data sources**")
 for name,(code,desc,section,unit) in INDICATORS.items():
     url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")

@@ -1,26 +1,11 @@
-# India Macro Intelligence — Final build
+# India Macro Intelligence — Final V3
 
-Streamlit macro dashboard monitoring India's growth, inflation, FX, external resilience and investment.
+Institutional-style macro monitor for India.
 
-## Indicators and sections
-- GDP growth and inflation — Growth & Prices
-- USD/INR (daily) and FX reserves — Currency & External Resilience
-- Current account and gross capital formation (% of GDP) — external/investment analysis
-- Government debt removed
+Indicators: GDP growth, inflation, daily USD/INR (through 26 Nov 2026), foreign-exchange reserves, current account, and gross fixed capital formation (% of GDP).
 
-## Dashboard features
-- Macro snapshot with explicit comparison basis
-- Historical chart windows: 10, 20, 30 years or full series
-- Exact daily date hover for USD/INR
-- Chart-specific economic context, investor implications and watchpoints
-- CSV download, source links, timestamp and one-hour cache
-- Graceful API error reporting
+The Investment & Demand indicator uses the World Bank series `NE.GDI.FTOT.ZS` (Gross fixed capital formation, % of GDP). The dashboard retains substantive investment context if a feed is unavailable.
 
-## Data sources
-World Bank World Development Indicators for annual series; Frankfurter for the daily USD/INR series. Annual series are clearly labeled as annual.
+Run locally: `pip install -r requirements.txt` then `streamlit run app.py`. Deploy on Streamlit Community Cloud using these files.
 
-## Run locally
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
+Data availability depends on external API connectivity.
