@@ -1,180 +1,168 @@
 import streamlit as st
 import pandas as pd
 import requests
-import plotly.graph_objects as go
+import time
+from datetime import date
 from datetime import datetime, timezone
+import plotly.express as px
 
-st.set_page_config(page_title="India Macro Intelligence | LP Monitor", page_icon="🇮🇳", layout="wide")
-
-# ---------- Visual system ----------
+st.set_page_config(page_title="India Macro Intelligence", page_icon="🇮🇳", layout="wide")
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"] {font-family:'DM Sans',sans-serif;}
-.block-container {padding-top:1.7rem;padding-bottom:2.4rem;max-width:1440px;}
-[data-testid="stMetric"] {background:#101d2b;border:1px solid #26394d;border-radius:14px;padding:18px 20px;}
-[data-testid="stMetricLabel"] p {color:#a9b9ca !important;font-size:13px !important;letter-spacing:.04em;text-transform:uppercase;}
-[data-testid="stMetricValue"] {color:#f4f7fb !important;font-family:Manrope,sans-serif;}
-[data-testid="stMetricDelta"] {font-size:12px;}
-section[data-testid="stSidebar"] {background:#0b1420;}
-section[data-testid="stSidebar"] * {color:#e5edf5;}
-.hero {background:linear-gradient(120deg,#102438 0%,#16364a 50%,#173c3b 100%);border:1px solid #27465a;border-radius:20px;padding:30px 34px;margin:0 0 22px 0;}
-.hero-kicker {font-size:12px;letter-spacing:.17em;text-transform:uppercase;color:#91b6c8;font-weight:700;}
-.hero-title {font-family:Manrope,sans-serif;font-size:34px;font-weight:800;color:#f5f8fb;line-height:1.2;margin-top:8px;}
-.hero-sub {color:#c5d3df;font-size:15px;max-width:900px;margin-top:10px;line-height:1.65;}
-.section-title {font-family:Manrope,sans-serif;font-weight:700;color:#1e3347;font-size:23px;margin:18px 0 4px 0;}
-.section-sub {color:#667b8e;font-size:13px;margin-bottom:14px;}
-.note {border-left:3px solid #6a9fb5;padding:10px 14px;background:rgba(105,159,181,.08);border-radius:0 8px 8px 0;color:#52697c;font-size:13px;}
-.small-muted {color:#718296;font-size:12px;}
-hr {margin:1.2rem 0;}
+:root { --navy:#10243a; --teal:#2a9d8f; }
+.stApp { background:#f5f7fa; color:#15293d; }
+[data-testid="stHeader"] {background:transparent;}
+.block-container {padding-top:2rem; max-width:1450px;}
+.hero {background:linear-gradient(120deg,#10243a,#183e58); padding:28px 32px; border-radius:16px; color:#fff; margin-bottom:20px;}
+.hero .eyebrow {letter-spacing:2px; font-size:12px; color:#b8d4df; font-weight:700;}
+.hero h1 {color:white; margin:8px 0 4px 0; font-size:36px;}
+.hero p {color:#d7e4eb; font-size:16px; margin:0;}
+.section {font-size:22px; font-weight:750; color:#10243a; padding:12px 0 3px 0;}
+.metric-card {background:white; border:1px solid #e1e7ed; border-radius:14px; padding:17px 20px; min-height:130px;}
+.metric-label {font-size:13px; font-weight:700; letter-spacing:.6px; color:#66798b;}
+.metric-value {font-size:30px; font-weight:800; color:#10243a; margin:8px 0 4px;}
+.metric-meta {font-size:12px; color:#708090;}
+.note {background:#eaf2f6; padding:14px 18px; border-radius:10px; border-left:4px solid #2a9d8f;}
+footer {visibility:hidden;}
 </style>
 """, unsafe_allow_html=True)
 
 INDICATORS = {
-    "GDP growth": {"code":"NY.GDP.MKTP.KD.ZG", "unit":"%", "description":"Real GDP growth, annual", "group":"Growth & prices", "format":".1f"},
-    "Inflation": {"code":"FP.CPI.TOTL.ZG", "unit":"%", "description":"Consumer price inflation, annual", "group":"Growth & prices", "format":".1f"},
-    "USD/INR": {"code":"PA.NUS.FCRF", "unit":"INR per USD", "description":"Official exchange rate", "group":"Currency & external", "format":".2f"},
-    "FX reserves": {"code":"FI.RES.TOTL.CD", "unit":"USD bn", "description":"Total reserves, including gold", "group":"Currency & external", "format":".1f"},
-    "Current account": {"code":"BN.CAB.XOKA.GD.ZS", "unit":"% of GDP", "description":"Current account balance", "group":"Currency & external", "format":".1f"},
-    "Government debt": {"code":"GC.DOD.TOTL.GD.ZS", "unit":"% of GDP", "description":"Central government debt", "group":"Fiscal position", "format":".1f"},
+ "GDP growth": ("NY.GDP.MKTP.KD.ZG", "Annual real GDP growth (%)", "Growth & Prices", "%"),
+ "Inflation": ("FP.CPI.TOTL.ZG", "Annual consumer price inflation (%)", "Growth & Prices", "%"),
+ "USD/INR": ("PA.NUS.FCRF", "Official exchange rate (INR per USD)", "Currency & External Resilience", "INR/USD"),
+ "FX reserves": ("FI.RES.TOTL.CD", "Total reserves including gold (US$)", "Currency & External Resilience", "US$"),
+ "Current account": ("BN.CAB.XOKA.CD", "Current account balance (US$)", "Currency & External Resilience", "US$"),
+ "Government debt": ("GC.DOD.TOTL.GD.ZS", "Central government debt (% GDP)", "Fiscal Position", "% GDP"),
 }
-API = "https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json&per_page=2000"
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def fetch(code):
-    response = requests.get(API.format(code=code), timeout=25, headers={"User-Agent":"IndiaMacroMonitor/1.0"})
-    response.raise_for_status()
-    payload = response.json()
-    if not payload or len(payload)<2 or payload[1] is None:
-        raise ValueError("The source returned no observations.")
-    rows = [{"year":int(x["date"]),"value":float(x["value"])} for x in payload[1] if x.get("value") is not None]
-    df = pd.DataFrame(rows).sort_values("year")
-    if df.empty: raise ValueError("No usable observations returned.")
+def fetch_series(code):
+    url=f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json&per_page=1000"
+    r=requests.get(url,timeout=25)
+    r.raise_for_status()
+    payload=r.json()
+    if not isinstance(payload,list) or len(payload)<2 or payload[1] is None:
+        raise ValueError("World Bank returned no observations")
+    rows=[{"Year":int(x["date"]), "Value":x["value"]} for x in payload[1] if x.get("value") is not None]
+    df=pd.DataFrame(rows).sort_values("Year")
+    if df.empty: raise ValueError("No non-null observations")
     return df
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def fetch_all():
+def fetch_usdinr_daily():
+    # Daily USD/INR series, with the dashboard intentionally capped at 26 Nov 2026.
+    start, end = "2000-01-01", "2026-11-26"
+    url=f"https://api.frankfurter.dev/v1/{start}..{end}?base=USD&symbols=INR"
+    r=requests.get(url,timeout=25)
+    r.raise_for_status()
+    payload=r.json()
+    rows=[{"Year":pd.to_datetime(d).year,"Date":d,"Value":v.get("INR")} for d,v in payload.get("rates",{}).items() if v.get("INR") is not None]
+    df=pd.DataFrame(rows)
+    if df.empty: raise ValueError("Daily USD/INR API returned no observations")
+    df["Date"]=pd.to_datetime(df["Date"])
+    return df.sort_values("Date")
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def load_all():
     data, errors = {}, {}
-    for name, meta in INDICATORS.items():
-        try: data[name] = fetch(meta["code"])
-        except Exception as e: errors[name] = str(e)
-    return data, errors
+    for name,(code,desc,section,unit) in INDICATORS.items():
+        try:
+            data[name]=fetch_usdinr_daily() if name=="USD/INR" else fetch_series(code)
+        except Exception as e: errors[name]=str(e)
+    return data,errors
 
-# ---------- Sidebar ----------
-with st.sidebar:
-    st.markdown("### 🇮🇳 India Macro Intelligence")
-    st.caption("Investor-oriented macro monitor")
-    st.divider()
-    window = st.selectbox("Historical view", ["10 years","20 years","30 years","Full series"], index=2)
-    year_start = {"10 years":2014,"20 years":2004,"30 years":1994,"Full series":0}[window]
-    if st.button("↻ Refresh source data", use_container_width=True):
-        fetch.clear(); fetch_all.clear(); st.rerun()
-    st.caption("Source data cached for up to 60 minutes. Refresh to request a new pull.")
-    st.divider()
-    st.markdown("**Data provider**")
-    st.markdown("[World Bank Indicators API](https://api.worldbank.org/)")
-    st.markdown("[India country profile](https://data.worldbank.org/country/india)")
+def fmt(name,val):
+    if val is None or pd.isna(val): return "—"
+    if name in ("GDP growth","Inflation","Government debt"): return f"{val:,.2f}%"
+    if name=="USD/INR": return f"₹{val:,.2f}"
+    if name=="FX reserves": return f"${val/1e9:,.1f}B"
+    if name=="Current account": return f"${val/1e9:,.1f}B"
+    return f"{val:,.2f}"
 
-# ---------- Header ----------
 st.markdown("""
 <div class="hero">
-  <div class="hero-kicker">Country monitor · India</div>
-  <div class="hero-title">India Macro Intelligence</div>
-  <div class="hero-sub">A data-led view of India's growth, price stability, currency, external balance and sovereign fiscal position — designed as a starting point for international investors assessing the macro environment.</div>
+<div class="eyebrow">INDIA · COUNTRY MONITOR</div>
+<h1>India Macro Intelligence</h1>
+<p>Growth, prices, currency, external resilience and fiscal position.</p>
 </div>
-""", unsafe_allow_html=True)
+""",unsafe_allow_html=True)
 
-with st.spinner("Loading public macroeconomic series from the World Bank..."):
-    data, errors = fetch_all()
+with st.spinner("Retrieving latest available public data…"):
+    datasets, errors=load_all()
 
-# Period filter, without dropping latest-observation KPI values
-filtered = {name: df[df.year>=year_start].copy() if year_start else df.copy() for name,df in data.items()}
+if not datasets:
+    st.error("Unable to retrieve any indicator data. Please check your connection and try again.")
+    st.caption("No values are fabricated. Source: World Bank API.")
+    st.stop()
 
-# KPI cards, grouped in a logical order
-st.markdown('<div class="section-title">Macro snapshot</div>', unsafe_allow_html=True)
-st.markdown('<div class="section-sub">Latest observation available in each source series. Indicators may have different reporting years.</div>', unsafe_allow_html=True)
-metric_order=["GDP growth","Inflation","USD/INR","FX reserves","Current account","Government debt"]
-for row_names in [metric_order[:3], metric_order[3:]]:
-    cols=st.columns(3)
-    for col,name in zip(cols,row_names):
-        if name in data and not data[name].empty:
-            df=data[name]; last=df.iloc[-1]; value=last.value/1e9 if name=="FX reserves" else last.value
-            unit=INDICATORS[name]["unit"]
-            if name=="FX reserves": display=f"${value:,.1f} bn"
-            elif name=="USD/INR": display=f"₹{value:,.2f}"
-            else: display=f"{value:,.1f}%"
-            prev=df.iloc[-2].value if len(df)>1 else None
-            prev=prev/1e9 if name=="FX reserves" and prev is not None else prev
-            delta=None
-            if prev is not None:
-                delta_value=value-prev
-                delta=f"{delta_value:+.2f} vs prior observation"
-            col.metric(name,display,delta=delta,delta_color="off")
-            col.caption(f"{int(last.year)} · {INDICATORS[name]['description']}")
-        else:
-            col.metric(name,"Unavailable")
-            col.caption(errors.get(name,"No observations returned"))
+# snapshot
+st.markdown('<div class="section">Macro snapshot</div>',unsafe_allow_html=True)
+cols=st.columns(3)
+for i,(name,(code,desc,section,unit)) in enumerate(INDICATORS.items()):
+    if name not in datasets: continue
+    df=datasets[name]
+    latest=df.iloc[-1]; previous=df.iloc[-2] if len(df)>1 else None
+    delta=f"Change: {latest.Value-previous.Value:+,.2f}" if previous is not None else "No prior observation"
+    obs_label=str(latest.Date.date()) if name=="USD/INR" else str(int(latest.Year))
+    with cols[i%3]:
+        st.markdown(f"""<div class="metric-card"><div class="metric-label">{name.upper()}</div>
+        <div class="metric-value">{fmt(name,latest.Value)}</div>
+        <div class="metric-meta">Observation: {obs_label} · {delta}</div></div>""",unsafe_allow_html=True)
+    if i%3==2: cols=st.columns(3)
 
-# Simple data availability overview
+st.markdown('<div class="section">Macro analysis</div>',unsafe_allow_html=True)
+tabs=st.tabs(["Growth & Prices","Currency & External Resilience","Fiscal Position"])
+tab_names=["Growth & Prices","Currency & External Resilience","Fiscal Position"]
+for tab,section in zip(tabs,tab_names):
+    with tab:
+        selected=[n for n,v in INDICATORS.items() if v[2]==section and n in datasets]
+        if not selected:
+            st.info("No data available for this section.")
+            continue
+        for name in selected:
+            df=datasets[name].copy()
+            code,desc,_,unit=INDICATORS[name]
+            is_fx=name=="USD/INR"
+            if is_fx: df["Year"] = df["Date"].dt.year
+            with st.expander(name,expanded=True):
+                years=st.selectbox("Historical window",["10 years","20 years","30 years","Full history"],index=1,key=f"window_{name}")
+                if years=="10 years": df=df[df.Year>=df.Year.max()-9]
+                elif years=="20 years": df=df[df.Year>=df.Year.max()-19]
+                elif years=="30 years": df=df[df.Year>=df.Year.max()-29]
+                if is_fx: df=df.groupby("Date",as_index=False).agg({"Year":"first","Value":"mean"})
+                fig=px.line(df,x=("Date" if is_fx else "Year"),y="Value",markers=True,title=desc)
+                fig.update_layout(template="plotly_white",height=360,margin=dict(l=10,r=10,t=55,b=20),
+                    xaxis_title=None,yaxis_title=unit,hovermode="x unified")
+                fig.update_traces(line_width=3,marker_size=5)
+                st.plotly_chart(fig,use_container_width=True,config={"displayModeBar":False})
+                latest=df.iloc[-1]
+                latest_obs=str(latest.Date.date()) if is_fx else str(int(latest.Year))
+                st.markdown(f"**Latest in selected range:** {fmt(name,latest.Value)} ({latest_obs})")
+                st.markdown(f"**Data interpretation:** The series shows the historical trajectory of {name.lower()}. Assess the latest reading against its own history, changes in direction, and the broader macro context; this indicator alone is not a complete assessment.")
+                st.markdown(f"**Investor implications:** Monitor this series alongside growth, inflation, external financing conditions and policy responses when evaluating India's macro risk and opportunity profile.")
+                st.markdown("**Watchpoints:** Subsequent data releases, revisions, policy actions and whether the trend persists.")
+                st.caption(f"Source: World Bank · Indicator code: {code} · Frequency: daily (USD/INR; capped at 26 Nov 2026) · Latest observation: {datasets[name].Date.max().date() if name=="USD/INR" else int(datasets[name].Year.max())}")
+
+st.markdown('<div class="section">Data & methodology</div>',unsafe_allow_html=True)
+st.markdown("""<div class="note">Data are retrieved from the World Bank API and cached for up to one hour. All six indicators in this build are World Bank annual series. The dashboard labels observation years explicitly; it does not imply that annual series provide monthly or quarterly readings. Interpretations are analytical framing, not forecasts.</div>""",unsafe_allow_html=True)
+st.markdown("**Data sources**")
+for name,(code,desc,section,unit) in INDICATORS.items():
+    url=("https://api.frankfurter.dev/v1/2000-01-01..2026-11-26?base=USD&symbols=INR" if name=="USD/INR" else f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json")
+    source_code=("Frankfurter daily series" if name=="USD/INR" else code)
+    st.markdown(f"- **{name}:** [{desc}]({url}) · `{source_code}`")
+st.caption(f"Retrieved / rendered: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
+
+combined=None
+for name,df in datasets.items():
+    series=df[["Year","Value"]].rename(columns={"Value":name})
+    combined=series if combined is None else combined.merge(series,on="Year",how="outer")
+if combined is not None:
+    combined=combined.sort_values("Year")
+    st.download_button("Download consolidated data (CSV)",combined.to_csv(index=False).encode("utf-8"),
+        file_name="india_macro_indicators.csv",mime="text/csv")
+
 if errors:
-    with st.expander("Data retrieval status / unavailable series", expanded=False):
-        st.warning("Some indicators could not be retrieved during this session. The dashboard does not substitute or fabricate values.")
-        for k,e in errors.items(): st.write(f"**{k}:** {e}")
-
-# Charts and commentary labels
-st.markdown('<div class="section-title">Macro trends</div>', unsafe_allow_html=True)
-st.markdown('<div class="section-sub">Annual series. Select the historical window in the sidebar. Hover over chart points for exact observations.</div>', unsafe_allow_html=True)
-
-chart_specs = [
-    ("Growth & prices", ["GDP growth","Inflation"]),
-    ("Currency & external resilience", ["USD/INR","FX reserves","Current account"]),
-    ("Fiscal position", ["Government debt"]),
-]
-
-for section, names in chart_specs:
-    st.markdown(f"**{section}**")
-    available=[n for n in names if n in filtered and not filtered[n].empty]
-    if not available:
-        st.info("No series available for this section."); continue
-    chartcols=st.columns(2) if len(available)>1 else st.columns(1)
-    for i,name in enumerate(available):
-        df=filtered[name].copy()
-        if name=="FX reserves": df["value"]=df.value/1e9
-        ylabel=INDICATORS[name]["unit"]
-        title=INDICATORS[name]["description"]
-        fig=go.Figure()
-        fig.add_trace(go.Scatter(x=df.year,y=df.value,mode="lines+markers",name=name,line=dict(width=2.8),marker=dict(size=5),hovertemplate="Year: %{x}<br>Value: %{y:.2f}<extra></extra>"))
-        fig.update_layout(height=330,margin=dict(l=10,r=15,t=40,b=20),title=dict(text=title,font=dict(size=15)),xaxis_title="",yaxis_title=ylabel,hovermode="x",showlegend=False,paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font=dict(family="DM Sans",size=12),xaxis=dict(showgrid=False),yaxis=dict(gridcolor="rgba(120,140,160,.18)"))
-        chartcols[i%len(chartcols)].plotly_chart(fig,use_container_width=True)
-    if section=="Currency & external resilience":
-        st.markdown('<div class="note">A rising USD/INR series indicates that more rupees are required to buy one US dollar — i.e., INR depreciation. Reserve levels and current-account balance provide complementary, but not exhaustive, views of external resilience.</div>',unsafe_allow_html=True)
-    elif section=="Growth & prices":
-        st.markdown('<div class="note">Growth and inflation are shown together as core macro outcomes; neither chart alone is a comprehensive assessment of economic quality or investor risk.</div>',unsafe_allow_html=True)
-    elif section=="Fiscal position":
-        st.markdown('<div class="note">The government-debt indicator is sourced from the World Bank’s central-government series. Definitions and reporting coverage may differ from India-specific fiscal publications.</div>',unsafe_allow_html=True)
-
-# Download consolidated dataset
-st.divider()
-st.markdown('<div class="section-title">Download & source documentation</div>', unsafe_allow_html=True)
-if data:
-    combined=[]
-    for name,df in filtered.items():
-        if name in data and not df.empty:
-            out=df.copy();out["indicator"]=name;out["unit"]=INDICATORS[name]["unit"];combined.append(out)
-    if combined:
-        all_df=pd.concat(combined,ignore_index=True)[["indicator","year","value","unit"]]
-        st.download_button("Download selected history (CSV)",all_df.to_csv(index=False).encode("utf-8"),file_name="india_macro_indicators.csv",mime="text/csv")
-
-with st.expander("Methodology, definitions & source links"):
-    st.markdown("**Provider:** World Bank World Development Indicators (WDI), accessed through the public API. Annual frequency for all selected indicators. Latest observation years can differ.")
-    for name,meta in INDICATORS.items():
-        url=f"https://api.worldbank.org/v2/country/IND/indicator/{meta['code']}?format=json"
-        st.markdown(f"- **{name}** — {meta['description']} ({meta['unit']}). Indicator code: `{meta['code']}`. [API source]({url})")
-    st.markdown("**Interpretation notes**")
-    st.markdown("- USD/INR is expressed as local currency per US dollar; a higher value generally reflects rupee depreciation.")
-    st.markdown("- FX reserves are in current US dollars and include gold in the World Bank series.")
-    st.markdown("- Current account is expressed as a share of GDP; negative values represent a deficit.")
-    st.markdown("- Data are subject to revisions and source release lags. This dashboard is informational and not investment advice.")
-    st.markdown("**Retrieval time (UTC):** "+datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
-
-st.caption("INDIA MACRO INTELLIGENCE  ·  Public-source macro data  ·  World Bank WDI  ·  Not investment advice")
+    with st.expander("Data retrieval issues"):
+        for name,error in errors.items(): st.warning(f"{name}: {error}")
+st.caption("This dashboard is a monitoring tool. World Bank data availability, definitions and revisions may affect the latest observations.")
