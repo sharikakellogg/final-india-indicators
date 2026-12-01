@@ -1,27 +1,39 @@
-# India Macro Monitor 🇮🇳
+# India Macro Intelligence 🇮🇳
 
-Four annual macroeconomic series for India from the World Bank Indicators API.
+An institutional-style, Streamlit macro dashboard for monitoring India's economic backdrop using live retrieval from the public World Bank Indicators API (annual series).
 
-- Real GDP growth — `NY.GDP.MKTP.KD.ZG`
-- CPI inflation — `FP.CPI.TOTL.ZG`
-- Official exchange rate — `PA.NUS.FCRF` (INR per USD)
-- Total reserves — `FI.RES.TOTL.CD` (current USD, displayed in billions)\n- Current account balance — `BN.CAB.XOKA.GD.ZS` (% of GDP)\n- Central government debt — `GC.DOD.TOTL.GD.ZS` (% of GDP)
+## Indicators
+- **Real GDP growth:** `NY.GDP.MKTP.KD.ZG`
+- **Consumer price inflation:** `FP.CPI.TOTL.ZG`
+- **Official USD/INR exchange rate:** `PA.NUS.FCRF` (INR per USD)
+- **Total foreign exchange reserves:** `FI.RES.TOTL.CD` (current USD; includes gold)
+- **Current account balance:** `BN.CAB.XOKA.GD.ZS` (% of GDP)
+- **Central government debt:** `GC.DOD.TOTL.GD.ZS` (% of GDP)
 
-## Run
+## Features
+- Institutional-style visual design and investor-oriented layout
+- Latest available observation for each series (years may differ)
+- 10-, 20-, 30-year or full-history selection
+- Interactive time-series charts
+- Consolidated CSV download
+- Source indicator codes, API links and methodology notes
+- Refresh control and one-hour data cache
+
+## Run locally
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## Deploy
-1. Push `app.py`, `requirements.txt`, and `README.md` to GitHub.
-2. Visit https://share.streamlit.io/
-3. Connect GitHub, select the repo and `app.py`, deploy.
+## Deploy on Streamlit Community Cloud
+1. Upload **only these three files** to a GitHub repository: `app.py`, `requirements.txt`, `README.md`.
+2. Go to https://share.streamlit.io/ and connect GitHub.
+3. Select the repository and `app.py` as the entry point.
+4. Deploy.
 
-The app fetches data at runtime and caches for one hour. A refresh button clears the cache. No extra CSV files or Actions workflow are needed.
+No API key or scheduled GitHub Actions workflow is required. The app retrieves public source data on app load, caches it for up to 60 minutes, and offers a manual refresh button.
 
-## Sources and methodology
-World Bank Indicators API. All four series are annual. The exchange rate is INR per USD; higher values indicate rupee depreciation. Reserves are current USD and include gold.
+## Sources / limitations
+All six indicators are annual World Bank WDI series. Latest observations may not be from the same year, and some series may be unavailable or lagged. The app displays retrieval failures rather than inventing or substituting data. USD/INR is local currency per USD (higher indicates INR depreciation). Reserves are current USD and include gold. Current account is a percentage of GDP. The debt series is the World Bank central-government debt measure, which may differ in definition or coverage from India-specific publications.
 
-## Verification
-Use the refresh button, record the displayed UTC retrieval timestamp, check each indicator API link/latest observation, and capture screenshots of the dashboard and API pages.
+This is an informational dashboard, not investment advice.
