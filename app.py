@@ -29,8 +29,8 @@ INDICATORS = {
  "USD/INR": ("daily", "Official exchange rate (INR per USD)", "Currency & External Resilience", "INR/USD", "daily"),
  "FX reserves": ("FI.RES.TOTL.CD", "Total reserves including gold (US$)", "Currency & External Resilience", "US$", "annual"),
  "Current account": ("BN.CAB.XOKA.CD", "Current account balance (US$)", "Currency & External Resilience", "US$", "annual"),
- "UPI transactions": ("NPCI", "Monthly UPI transaction volume (billions)", "India Digital Economy", "Billions of transactions", "checkpoint"),
- "Services exports": ("BX.GSR.NFSV.CD", "Services exports (current US$)", "India Digital Economy", "US$", "annual"),
+ "UPI transactions": ("NPCI", "Monthly UPI transaction volume (billions)", "Digital Economy & Trade", "Billions of transactions", "checkpoint"),
+ "Services exports": ("BX.GSR.NFSV.CD", "Services exports (current US$)", "Digital Economy & Trade", "US$", "annual"),
 }
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -73,6 +73,17 @@ def fmt(name,val):
     if name in ("Remittances","Services exports"): return f"${val/1e9:,.1f}B"
     return f"{val:,.2f}"
 
+def compact_delta(name, val):
+    if name in ("FX reserves", "Current account", "Services exports"):
+        return f"${val/1e9:+,.1f}B"
+    if name in ("GDP growth", "Inflation"):
+        return f"{val:+,.2f} pp"
+    if name == "UPI transactions":
+        return f"{val:+,.2f}B"
+    if name == "USD/INR":
+        return f"₹{val:+,.2f}"
+    return f"{val:+,.2f}"
+
 st.markdown("""<div class="hero"><div class="eyebrow">INDIA · COUNTRY MONITOR</div><h1>India Macro Intelligence</h1><p>Growth, prices, currency, external resilience and India's structural economy.</p></div>""",unsafe_allow_html=True)
 with st.spinner("Retrieving latest available public data…"):
     datasets, errors=load_data()
@@ -86,14 +97,14 @@ for i,name in enumerate(card_names):
     df=datasets[name]; latest=df.iloc[-1]; prev=df.iloc[-2] if len(df)>1 else None
     if prev is not None:
         d=float(latest.Value)-float(prev.Value)
-        delta=f"Change vs prior observation: {d:+,.2f}" + (" pp" if name in ("GDP growth","Inflation") else "")
+        delta=f"Change vs prior observation: {compact_delta(name,d)}"
     else: delta="No prior observation"
     obs=str(latest.Date.date()) if "Date" in df.columns else str(int(latest.Year))
     with cols[i%3]: st.markdown(f'<div class="metric-card"><div class="metric-label">{name.upper()}</div><div class="metric-value">{fmt(name,latest.Value)}</div><div class="metric-meta">Observation: {obs} · {delta}</div></div>',unsafe_allow_html=True)
     if i%3==2: cols=st.columns(3)
 
 st.markdown('<div class="section">Macro analysis</div>',unsafe_allow_html=True)
-sections=["Growth & Prices","Currency & External Resilience","India Digital Economy"]
+sections=["Growth & Prices","Currency & External Resilience","Digital Economy & Trade"]
 tabs=st.tabs(sections)
 for tab,section in zip(tabs,sections):
  with tab:
@@ -111,8 +122,13 @@ for tab,section in zip(tabs,sections):
     elif window=="30 years": df=df[df.Year>=df.Year.max()-29]
     if is_fx: df=df.groupby("Date",as_index=False).agg({"Year":"first","Value":"mean"})
     x="Date" if dated else "Year"
-    fig=px.line(df,x=x,y="Value",markers=True,title=desc)
-    fig.update_layout(template="plotly_white",height=360,margin=dict(l=10,r=10,t=55,b=20),xaxis_title=None,yaxis_title=unit,hovermode="closest")
+    chart_df=df.copy()
+    chart_unit=unit
+    if name in ("FX reserves", "Current account", "Services exports"):
+        chart_df["Value"] = chart_df["Value"] / 1e9
+        chart_unit="US$ billions"
+    fig=px.line(chart_df,x=x,y="Value",markers=True,title=desc)
+    fig.update_layout(template="plotly_white",height=360,margin=dict(l=10,r=10,t=55,b=20),xaxis_title=None,yaxis_title=chart_unit,hovermode="closest")
     if dated: fig.update_xaxes(tickformat="%b %Y")
     if is_fx: fig.update_traces(hovertemplate="Date: %{x|%d %b %Y}<br>USD/INR: ₹%{y:.4f}<extra></extra>")
     else: fig.update_traces(hovertemplate=("Date: %{x|%d %b %Y}<br>Value: %{y:.3f}<extra></extra>" if dated else "Year: %{x}<br>Value: %{y:.3f}<extra></extra>"))
@@ -130,7 +146,7 @@ for tab,section in zip(tabs,sections):
      "Services exports":("Services exports are a major source of foreign-exchange earnings for India, including software, business, financial, transport and other services. The World Bank aggregate is annual and broad.","Export performance supports external receipts and can be a source of growth, while concentration in particular markets or service categories creates exposure to global demand and technology shifts.","Watch service-category composition, major markets, exchange rates, global demand, outsourcing and official RBI BoP releases.","AI is a material potential structural factor for India's services exports: it can automate some routine tasks and threaten parts of traditional IT/BPO demand, while also raising productivity, creating new services and enabling higher-value work. India's Economic Survey 2025–26 discusses evidence of faster growth in AI-exposed services categories after AI diffusion, but this aggregate chart cannot isolate AI's causal contribution. Treat AI as a transition risk and opportunity, not a forecast."),
     }
     context,implication,watch,ai=commentary[name]
-    st.markdown(f"**Economic context:** {context} Latest value {lv:,.3f}, versus {pv:,.3f} in the previous observation ({delta:+,.3f}).")
+    st.markdown(f"**Economic context:** {context} Latest value {fmt(name,lv)}, versus {fmt(name,pv)} in the previous observation ({compact_delta(name,delta)}).")
     st.markdown(f"**Investor implications:** {implication}")
     st.markdown(f"**Watchpoints:** {watch}")
     st.markdown(f"**AI lens:** {ai}")
