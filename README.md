@@ -1,10 +1,27 @@
-# India Macro Intelligence
+# India Macro Monitor 🇮🇳
 
-Streamlit dashboard with six macro indicators, charts, download buttons and rule-based investor interpretation.
+Four annual macroeconomic series for India from the World Bank Indicators API.
+
+- Real GDP growth — `NY.GDP.MKTP.KD.ZG`
+- CPI inflation — `FP.CPI.TOTL.ZG`
+- Official exchange rate — `PA.NUS.FCRF` (INR per USD)
+- Total reserves — `FI.RES.TOTL.CD` (current USD, displayed in billions)\n- Current account balance — `BN.CAB.XOKA.GD.ZS` (% of GDP)\n- Central government debt — `GC.DOD.TOTL.GD.ZS` (% of GDP)
+
+## Run
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
 
 ## Deploy
-1. Upload `app.py`, `requirements.txt` to a GitHub repository.
-2. In Streamlit Community Cloud, deploy `app.py` from the repository.
+1. Push `app.py`, `requirements.txt`, and `README.md` to GitHub.
+2. Visit https://share.streamlit.io/
+3. Connect GitHub, select the repo and `app.py`, deploy.
 
-## Frequencies and sources
-GDP and government debt: annual World Bank indicators. FX: daily FRED. CPI, reserves and current-account series attempt higher-frequency feeds and fall back to annual World Bank data where configured. The app labels the frequency and the latest observation date. Data feeds are not live-tested in this package; cross-check latest releases with RBI/MoSPI.
+The app fetches data at runtime and caches for one hour. A refresh button clears the cache. No extra CSV files or Actions workflow are needed.
+
+## Sources and methodology
+World Bank Indicators API. All four series are annual. The exchange rate is INR per USD; higher values indicate rupee depreciation. Reserves are current USD and include gold.
+
+## Verification
+Use the refresh button, record the displayed UTC retrieval timestamp, check each indicator API link/latest observation, and capture screenshots of the dashboard and API pages.
